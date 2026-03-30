@@ -1,0 +1,14 @@
+[Unit]
+Description=ngrok tunnel for n8n
+After=network.target n8n.service
+Requires=n8n.service
+
+[Service]
+Type=simple
+User=samuelb
+ExecStart=/usr/local/bin/ngrok http 5678 --log=stdout
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,127 @@
+{
+  "name": "Items API - Monitor & Restock",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "minutes", "minutesInterval": 5 }]
+        }
+      },
+      "id": "trigger-schedule",
+      "name": "Cada 5 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-200, 300]
+    },
+    {
+      "parameters": {},
+      "id": "trigger-manual",
+      "name": "Ejecutar Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-200, 80]
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:8000/items",
+        "options": {}
+      },
+      "id": "get-items",
+      "name": "GET Items",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [60, 180]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.first().json.items || [];\nconst count = items.length;\n\nif (count === 0) {\n  return [{ json: { status: 'empty', message: 'No hay items en la base de datos', action: 'restock_needed' } }];\n}\n\nconst prices = items.map(i => i.price);\nconst totalValue = prices.reduce((a, b) => a + b, 0);\nconst avgPrice = totalValue / count;\nconst maxItem = items.reduce((a, b) => a.price > b.price ? a : b);\nconst minItem = items.reduce((a, b) => a.price < b.price ? a : b);\n\nreturn [{\n  json: {\n    status: 'ok',\n    report: {\n      total_items: count,\n      total_value: Math.round(totalValue * 100) / 100,\n      avg_price: Math.round(avgPrice * 100) / 100,\n      most_expensive: { name: maxItem.name, price: maxItem.price },\n      cheapest: { name: minItem.name, price: minItem.price }\n    },\n    action: count < 5 ? 'restock_needed' : 'stock_ok',\n    checked_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "analyze",
+      "name": "Analizar Inventario",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [300, 180]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "restock-check",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "restock_needed",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-restock",
+      "name": "Necesita Restock?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [540, 180]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/items",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"items\": [ { \"name\": \"Producto Auto-\" + Math.floor(Math.random() * 1000), \"price\": Math.round((Math.random() * 500 + 10) * 100) / 100 } ] }",
+        "options": {}
+      },
+      "id": "post-item",
+      "name": "Agregar Item Nuevo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [800, 80]
+    },
+    {
+      "parameters": {
+        "jsCode": "const report = $('Analizar Inventario').first().json.report;\nreturn [{\n  json: {\n    message: `Inventario OK: ${report.total_items} items, valor total $${report.total_value}`,\n    report\n  }\n}];"
+      },
+      "id": "stock-ok",
+      "name": "Stock OK - Reporte",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [800, 300]
+    }
+  ],
+  "connections": {
+    "Cada 5 minutos": {
+      "main": [
+        [{ "node": "GET Items", "type": "main", "index": 0 }]
+      ]
+    },
+    "Ejecutar Manual": {
+      "main": [
+        [{ "node": "GET Items", "type": "main", "index": 0 }]
+      ]
+    },
+    "GET Items": {
+      "main": [
+        [{ "node": "Analizar Inventario", "type": "main", "index": 0 }]
+      ]
+    },
+    "Analizar Inventario": {
+      "main": [
+        [{ "node": "Necesita Restock?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Necesita Restock?": {
+      "main": [
+        [{ "node": "Agregar Item Nuevo", "type": "main", "index": 0 }],
+        [{ "node": "Stock OK - Reporte", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": []
+}

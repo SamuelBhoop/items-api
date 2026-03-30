@@ -1,0 +1,14 @@
+[Unit]
+Description=ngrok tunnel for Items API
+After=network.target items-api.service
+Requires=items-api.service
+
+[Service]
+Type=simple
+User=samuelb
+ExecStart=/usr/local/bin/ngrok http 8000 --log=stdout
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
